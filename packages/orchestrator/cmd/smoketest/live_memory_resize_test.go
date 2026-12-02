@@ -33,8 +33,6 @@ import (
 
 const (
 	liveSmokeBootMiB       = 2048
-	liveSmokeBurstMiB      = 4096
-	liveSmokeDeltaMiB      = liveSmokeBurstMiB - liveSmokeBootMiB
 	liveSmokeKernelVersion = "vmlinux-6.1.190_17e6ac9"
 	liveSmokeResizeTimeout = 30 * time.Second
 )
@@ -43,19 +41,31 @@ var errLiveSmokeCapacity = errors.New("worker burst capacity is already in use")
 
 // TestLiveMemoryResizeSmoke needs a dedicated worker with at least 6 GiB of
 // free persistent 2 MiB hugepages in addition to the usual smoketest prerequisites.
+// Set E2B_LIVE_MEMORY_SMOKE_BURST_MIB=8192 to test the upper pilot limit; that
+// run needs 10 GiB. E2B_LIVE_MEMORY_SMOKE_PRESSURE=1 also attempts a shrink
+// while the populated tmpfs still needs the additional RAM.
 func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixture changes environment and examines the host hugepage pool
 	if os.Getenv("E2B_LIVE_MEMORY_SMOKE") != "1" {
 		t.Skip("set E2B_LIVE_MEMORY_SMOKE=1 on a dedicated hugepage worker")
 	}
 	checkPrerequisites(t)
+	var burstMiB int64 = 4096
+	if requested := os.Getenv("E2B_LIVE_MEMORY_SMOKE_BURST_MIB"); requested != "" {
+		size, err := strconv.ParseInt(requested, 10, 64)
+		require.NoError(t, err)
+		require.Contains(t, []int64{4096, 8192}, size)
+		burstMiB = size
+	}
+	deltaMiB := burstMiB - liveSmokeBootMiB
+	minimumPoolMiB := 2*liveSmokeBootMiB + deltaMiB
 
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Minute)
 	defer cancel()
 	pool, err := hostmetrics.NewHostMetrics().GetMemoryMetrics(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 2<<20, pool.HugePageSizeBytes, "hugepage size")
-	require.GreaterOrEqual(t, pool.HugePagesTotal, pool.HugePagesUsed+pool.HugePagesReserved+3072,
-		"test needs at least 6 GiB of free hugepages")
+	require.GreaterOrEqual(t, pool.HugePagesTotal, pool.HugePagesUsed+pool.HugePagesReserved+uint64(minimumPoolMiB/2),
+		"test needs at least %d MiB of free hugepages", minimumPoolMiB)
 
 	dataDir := t.TempDir()
 	envdPath := findOrBuildEnvd(t)
@@ -77,7 +87,7 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 		Force:              new(true),
 		VCpuCount:          2,
 		MemoryMB:           liveSmokeBootMiB,
-		MaxMemoryMB:        liveSmokeBurstMiB,
+		MaxMemoryMB:        burstMiB,
 		DiskSizeMB:         512,
 		FreeDiskSizeMB:     512,
 		HugePages:          true,
@@ -89,7 +99,7 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 		FreePageHinting:   false,
 	}, zaptest.NewLogger(t).Core())
 	require.NoError(t, err)
-	require.EqualValues(t, liveSmokeDeltaMiB, result.MemoryHotplugMB)
+	require.Equal(t, deltaMiB, result.MemoryHotplugMB)
 
 	tmpl, release, err := infra.templateCache.GetTemplatePinned(ctx, buildID, false, false)
 	require.NoError(t, err)
@@ -100,17 +110,17 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 	second := resumeLiveMemoryGuest(t, ctx, infra, tmpl, result.EnvdVersion)
 	defer func() { require.NoError(t, second.Close(context.WithoutCancel(ctx))) }()
 
-	burst := &liveSmokeBudget{}
+	burst := &liveSmokeBudget{limit: deltaMiB}
 	firstBefore := liveSmokeMemTotal(t, ctx, first)
 	secondBefore := liveSmokeMemTotal(t, ctx, second)
 	firstAlive := liveSmokeProcess(t, ctx, first)
 	secondAlive := liveSmokeProcess(t, ctx, second)
 
-	resizeLiveSmokeGuest(t, ctx, first, liveSmokeBurstMiB, burst)
-	awaitLiveSmokeMemTotal(t, ctx, first, firstBefore+(1800<<10), firstBefore+(liveSmokeDeltaMiB<<10))
-	assertLiveSmokeCapacityRefused(t, ctx, second, burst)
+	resizeLiveSmokeGuest(t, ctx, first, burstMiB, burst)
+	awaitLiveSmokeMemTotal(t, ctx, first, firstBefore+((deltaMiB-256)<<10), firstBefore+(deltaMiB<<10))
+	assertLiveSmokeCapacityRefused(t, ctx, second, burstMiB, burst)
 
-	liveSmokeTouchMemory(t, ctx, first)
+	liveSmokeTouchMemory(t, ctx, first, burstMiB)
 	runLiveSmokeCommand(t, ctx, first, "rm /mnt/elastic-smoke/pages && umount /mnt/elastic-smoke")
 	firstPeak := liveSmokeHugePagesUsed(t, ctx)
 	resizeLiveSmokeGuest(t, ctx, first, liveSmokeBootMiB, burst)
@@ -118,11 +128,16 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 	awaitLiveSmokeMemTotal(t, ctx, first, firstBefore-(32<<10), firstBefore+(32<<10))
 	firstAlive()
 
-	resizeLiveSmokeGuest(t, ctx, second, liveSmokeBurstMiB, burst)
-	awaitLiveSmokeMemTotal(t, ctx, second, secondBefore+(1800<<10), secondBefore+(liveSmokeDeltaMiB<<10))
-	assertLiveSmokeCapacityRefused(t, ctx, first, burst)
+	resizeLiveSmokeGuest(t, ctx, second, burstMiB, burst)
+	awaitLiveSmokeMemTotal(t, ctx, second, secondBefore+((deltaMiB-256)<<10), secondBefore+(deltaMiB<<10))
+	assertLiveSmokeCapacityRefused(t, ctx, first, burstMiB, burst)
 
-	liveSmokeTouchMemory(t, ctx, second)
+	liveSmokeTouchMemory(t, ctx, second, burstMiB)
+	if os.Getenv("E2B_LIVE_MEMORY_SMOKE_PRESSURE") == "1" {
+		assertLiveSmokeShrinkPending(t, ctx, second, burstMiB, burst)
+		assertLiveSmokeCapacityRefused(t, ctx, first, burstMiB, burst)
+		secondAlive()
+	}
 	runLiveSmokeCommand(t, ctx, second, "rm /mnt/elastic-smoke/pages && umount /mnt/elastic-smoke")
 	secondPeak := liveSmokeHugePagesUsed(t, ctx)
 	resizeLiveSmokeGuest(t, ctx, second, liveSmokeBootMiB, burst)
@@ -130,6 +145,18 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 	awaitLiveSmokeMemTotal(t, ctx, second, secondBefore-(32<<10), secondBefore+(32<<10))
 	firstAlive()
 	secondAlive()
+}
+
+func assertLiveSmokeShrinkPending(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, burstMiB int64, budget *liveSmokeBudget) {
+	t.Helper()
+	runLiveSmokeCommand(t, ctx, sbx, "test $(wc -l < /proc/swaps) -eq 1")
+	started := time.Now()
+	result, err := sbx.ResizeMemory(ctx, liveSmokeBootMiB, budget.reserve)
+	t.Logf("%s shrink with a populated tmpfs returned %+v after %s", sbx.Runtime.SandboxID, result, time.Since(started))
+	require.ErrorIs(t, err, sandbox.ErrLiveMemoryResizePending)
+	require.EqualValues(t, liveSmokeBootMiB, result.RequestedMB)
+	require.Greater(t, result.PluggedMB, int64(liveSmokeBootMiB))
+	require.Equal(t, burstMiB, result.ChargedMB)
 }
 
 // The pinned E2B kernel includes the virtio-mem driver on both architectures.
@@ -171,14 +198,15 @@ func resumeLiveMemoryGuest(t *testing.T, ctx context.Context, infra *testInfra, 
 // The test ledger holds only enough capacity for one burst. The host pool is
 // measured separately so allowing the next grant alone cannot pass the test.
 type liveSmokeBudget struct {
-	mu   sync.Mutex
-	used int64
+	mu    sync.Mutex
+	used  int64
+	limit int64
 }
 
 func (b *liveSmokeBudget) reserve(deltaMiB int64) (func(int64), error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.used+deltaMiB > liveSmokeDeltaMiB {
+	if b.used+deltaMiB > b.limit {
 		return nil, errLiveSmokeCapacity
 	}
 	b.used += deltaMiB
@@ -203,11 +231,11 @@ func resizeLiveSmokeGuest(t *testing.T, ctx context.Context, sbx *sandbox.Sandbo
 	require.Equal(t, targetMiB, result.ChargedMB)
 }
 
-func assertLiveSmokeCapacityRefused(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, budget *liveSmokeBudget) {
+func assertLiveSmokeCapacityRefused(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, burstMiB int64, budget *liveSmokeBudget) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, liveSmokeResizeTimeout)
 	defer cancel()
-	result, err := sbx.ResizeMemory(ctx, liveSmokeBurstMiB, budget.reserve)
+	result, err := sbx.ResizeMemory(ctx, burstMiB, budget.reserve)
 	require.ErrorIs(t, err, errLiveSmokeCapacity)
 	require.EqualValues(t, liveSmokeBootMiB, result.RequestedMB)
 	require.EqualValues(t, liveSmokeBootMiB, result.PluggedMB)
@@ -238,18 +266,19 @@ func assertLiveSmokeReclaimed(t *testing.T, ctx context.Context, peak uint64) {
 	t.Logf("hot-unplug returned %d MiB of resident hugepages", 2*(peak-current))
 }
 
-func liveSmokeTouchMemory(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox) {
+func liveSmokeTouchMemory(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, burstMiB int64) {
 	t.Helper()
 	// Writing beyond total boot RAM forces some of the hotplug region to be
 	// physically backed. The tmpfs avoids a large disk write.
-	runLiveSmokeCommand(t, ctx, sbx, `set -e
+	writeMiB := burstMiB/2 + 256
+	command := fmt.Sprintf(`set -e
 group=$(awk -F: '$1 == "0" { print $3 }' /proc/self/cgroup)
-limit_file="/sys/fs/cgroup${group%/}/memory.max"
+limit_file="/sys/fs/cgroup${group%%/}/memory.max"
 if [ -f "$limit_file" ]; then
     ready=false
     for attempt in $(seq 1 50); do
         limit=$(cat "$limit_file")
-        if [ "$limit" = max ] || [ "$limit" -gt 2684354560 ]; then
+        if [ "$limit" = max ] || [ "$limit" -gt %d ]; then
             ready=true
             break
         fi
@@ -261,8 +290,10 @@ if [ -f "$limit_file" ]; then
     fi
 fi
 mkdir -p /mnt/elastic-smoke
-mount -t tmpfs -o size=3G tmpfs /mnt/elastic-smoke
-dd if=/dev/zero of=/mnt/elastic-smoke/pages bs=1M count=2304 status=none`)
+mount -t tmpfs -o size=%dM tmpfs /mnt/elastic-smoke
+dd if=/dev/zero of=/mnt/elastic-smoke/pages bs=1M count=%d status=none`,
+		(writeMiB+256)<<20, writeMiB+256, writeMiB)
+	runLiveSmokeCommand(t, ctx, sbx, command)
 }
 
 func awaitLiveSmokeMemTotal(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, minKiB, maxKiB int64) {
