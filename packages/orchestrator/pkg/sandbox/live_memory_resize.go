@@ -126,7 +126,9 @@ func (s *Sandbox) resizeLiveMemory(ctx context.Context, totalMB int64, reserve L
 		return status, fmt.Errorf("%w: retry the previous request for %d MiB first",
 			ErrLiveMemoryResizePending, s.Config.RamMB+*state.uncertainTarget)
 	}
-	if status.RequestedMB != target {
+	// An explicit retry of a pending target re-sends the config interrupt.
+	// Linux virtio-mem otherwise backs off after busy pages block unplug.
+	if status.RequestedMB != target || status.PluggedMB != target {
 		if err := s.requestLiveMemory(ctx, target, reserve); err != nil {
 			return status, err
 		}

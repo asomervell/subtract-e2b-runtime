@@ -40,7 +40,9 @@ The internal worker gRPC method `SandboxService.ResizeMemory` takes the sandbox 
 execution ID, and total memory in MiB. Omit the total to read requested, plugged,
 and charged memory. It uses the same local admission lock for boots and bursts, charges
 the increase before asking Firecracker to grow, and retains the charge while an operation
-is pending. Use the private worker network and its mutual TLS configuration for this RPC.
+is pending. Retry the same pending target to notify the guest again after the workload releases
+memory. The RPC requires a verified worker-network mutual TLS identity named in
+`E2B_TLS_LIVE_MEMORY_RESIZE_ALLOW`.
 
 The operator returns a sandbox to its boot size before taking a memory snapshot or moving
 it. Use pause and resume to persist it on pilot workers. The public API continues to

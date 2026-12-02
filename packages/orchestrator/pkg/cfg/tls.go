@@ -8,6 +8,7 @@ import "github.com/e2b-dev/infra/packages/shared/pkg/mtls"
 // port and the hop to peer orchestrators. An edition's own hops read
 // theirs in the edition.
 type TLSConfig struct {
-	GRPC  mtls.ListenerSettings `envPrefix:"E2B_TLS_GRPC_"`
-	Peers mtls.HopSettings      `envPrefix:"E2B_TLS_PEERS_"`
+	GRPC                  mtls.ListenerSettings `envPrefix:"E2B_TLS_GRPC_"`
+	Peers                 mtls.HopSettings      `envPrefix:"E2B_TLS_PEERS_"`
+	LiveMemoryResizeAllow []string              `env:"E2B_TLS_LIVE_MEMORY_RESIZE_ALLOW"`
 }

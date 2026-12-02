@@ -142,6 +142,33 @@ func TestLiveMemoryResizeShrinkPendingRetainsChargeUntilStatusConfirms(t *testin
 	sbx.EndCheckpoint()
 }
 
+func TestLiveMemoryResizeRetryReappliesPendingTarget(t *testing.T) {
+	sbx, device := liveResizeSandbox()
+	var admissions int
+	reserve := func(int64) (func(int64), error) {
+		admissions++
+
+		return func(int64) {}, nil
+	}
+	_, err := sbx.ResizeMemory(t.Context(), 4096, reserve)
+	require.NoError(t, err)
+	device.plugAfter = 100
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	_, err = sbx.ResizeMemory(ctx, 2048, reserve)
+	cancel()
+	require.ErrorIs(t, err, ErrLiveMemoryResizePending)
+
+	// The first status read still reports the pending unplug. An explicit
+	// retry sends the same target to wake the guest's driver.
+	device.plugAfter = 1
+	status, err := sbx.ResizeMemory(t.Context(), 2048, reserve)
+	require.NoError(t, err)
+	require.Equal(t, LiveMemoryResizeStatus{RequestedMB: 2048, PluggedMB: 2048, ChargedMB: 2048}, status)
+	require.Equal(t, []int64{2048, 0, 0}, device.sent())
+	require.Equal(t, 1, admissions)
+}
+
 func TestLiveMemoryResizeRejectionReturnsNewCharge(t *testing.T) {
 	sbx, device := liveResizeSandbox()
 	device.requestErr = fcFault(http.StatusBadRequest, "Virtio memory error: Device is not active")

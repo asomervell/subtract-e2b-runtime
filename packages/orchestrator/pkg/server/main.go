@@ -26,6 +26,7 @@ import (
 	"github.com/e2b-dev/infra/packages/shared/pkg/featureflags"
 	"github.com/e2b-dev/infra/packages/shared/pkg/grpc/orchestrator"
 	"github.com/e2b-dev/infra/packages/shared/pkg/logger"
+	"github.com/e2b-dev/infra/packages/shared/pkg/mtls"
 	catalog "github.com/e2b-dev/infra/packages/shared/pkg/sandbox-catalog"
 	"github.com/e2b-dev/infra/packages/shared/pkg/storage"
 	"github.com/e2b-dev/infra/packages/shared/pkg/telemetry"
@@ -92,6 +93,8 @@ type Server struct {
 	// hugePages is nil when the node's host metrics are not wired in.
 	hugePages *hugePageAdmission
 
+	liveMemoryResizeCallers *mtls.AllowList
+
 	sandboxCreateDuration     metric.Int64Histogram
 	startGateWaitDuration     metric.Int64Histogram
 	sandboxExecutionDuration  metric.Int64Histogram
@@ -152,6 +155,14 @@ type ServiceConfig struct {
 }
 
 func New(ctx context.Context, cfg ServiceConfig) (*Server, error) {
+	resizeCallers, err := mtls.ParseAllowList(cfg.Config.TLS.LiveMemoryResizeAllow, mtls.WithoutWildcards())
+	if err != nil {
+		return nil, fmt.Errorf("live memory resize caller allow list: %w", err)
+	}
+	if cfg.Config.EnableLiveMemoryResize && resizeCallers.Len() == 0 {
+		return nil, fmt.Errorf("E2B_TLS_LIVE_MEMORY_RESIZE_ALLOW must name at least one verified service for live memory resize")
+	}
+
 	uploadedBuilds := ttlcache.New[string, struct{}](
 		ttlcache.WithTTL[string, struct{}](uploadedBuildsTTL),
 	)
@@ -180,7 +191,8 @@ func New(ctx context.Context, cfg ServiceConfig) (*Server, error) {
 
 		detachedCheckpoints: map[string]*detachedCheckpoint{},
 
-		buildDisk: newBuildDisk(cfg.Config.DefaultCacheDir, cfg.TemplateStorage),
+		buildDisk:               newBuildDisk(cfg.Config.DefaultCacheDir, cfg.TemplateStorage),
+		liveMemoryResizeCallers: resizeCallers,
 	}
 	if cfg.HostMetrics != nil {
 		server.hugePages = &hugePageAdmission{

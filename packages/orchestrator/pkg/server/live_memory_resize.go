@@ -13,6 +13,7 @@ import (
 	"github.com/e2b-dev/infra/packages/orchestrator/pkg/sandbox"
 	"github.com/e2b-dev/infra/packages/orchestrator/pkg/sandbox/fc"
 	"github.com/e2b-dev/infra/packages/shared/pkg/grpc/orchestrator"
+	"github.com/e2b-dev/infra/packages/shared/pkg/mtls"
 )
 
 const resizeMemoryTimeout = 15 * time.Second
@@ -22,6 +23,9 @@ const resizeMemoryTimeout = 15 * time.Second
 func (s *Server) ResizeMemory(ctx context.Context, req *orchestrator.SandboxResizeMemoryRequest) (*orchestrator.SandboxResizeMemoryResponse, error) {
 	if !s.config.EnableLiveMemoryResize {
 		return nil, status.Error(codes.FailedPrecondition, "live memory resize is disabled on this worker")
+	}
+	if err := s.authorizeLiveMemoryResize(ctx); err != nil {
+		return nil, err
 	}
 	if req.GetSandboxId() == "" || req.GetExecutionId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "sandbox ID and execution ID are required")
@@ -57,6 +61,18 @@ func (s *Server) ResizeMemory(ctx context.Context, req *orchestrator.SandboxResi
 		PluggedMb:   result.PluggedMB,
 		ChargedMb:   result.ChargedMB,
 	}, nil
+}
+
+func (s *Server) authorizeLiveMemoryResize(ctx context.Context) error {
+	peer, ok := mtls.PeerFromContext(ctx)
+	if !ok || !peer.ChainVerified {
+		return status.Error(codes.Unauthenticated, "verified service identity required")
+	}
+	if !s.liveMemoryResizeCallers.Allows(peer.ID) {
+		return status.Error(codes.PermissionDenied, "service is not authorized to resize memory")
+	}
+
+	return nil
 }
 
 func liveMemoryResizeRPCError(err error) error {
