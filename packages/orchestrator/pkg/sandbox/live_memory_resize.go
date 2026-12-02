@@ -16,11 +16,13 @@ var (
 	ErrLiveMemoryResizeUnavailable = errors.New("sandbox does not support live memory resize")
 	ErrLiveMemoryResizeActive      = errors.New("return the sandbox to boot memory before taking a snapshot")
 	ErrLiveMemoryResizePending     = errors.New("live memory resize has not settled")
+	ErrLiveMemoryShrinkUnsafe      = errors.New("guest memory usage is too high to shrink safely")
 )
 
 const (
 	liveMemoryResizeTimeout = 5 * time.Second
 	liveMemoryResizePoll    = 20 * time.Millisecond
+	liveMemoryUsageTimeout  = 500 * time.Millisecond
 )
 
 // LiveMemoryReserve admits a positive MiB delta against the worker's pool.
@@ -47,6 +49,8 @@ type liveMemoryResizeState struct {
 	reservations    []liveMemoryResizeCharge
 	uncertainTarget *int64
 	watchingExit    bool
+	// Tests may supply the guest metrics reader instead of an envd connection.
+	readGuestMetrics func(context.Context) (*Metrics, error)
 }
 
 func (s *Sandbox) liveMemoryResizeEligible() bool {
@@ -129,12 +133,47 @@ func (s *Sandbox) resizeLiveMemory(ctx context.Context, totalMB int64, reserve L
 	// An explicit retry of a pending target re-sends the config interrupt.
 	// Linux virtio-mem otherwise backs off after busy pages block unplug.
 	if status.RequestedMB != target || status.PluggedMB != target {
+		if target < status.PluggedMB {
+			if err := s.checkLiveMemoryShrink(ctx, status.PluggedMB, target); err != nil {
+				return status, err
+			}
+		}
 		if err := s.requestLiveMemory(ctx, target, reserve); err != nil {
 			return status, err
 		}
 	}
 
 	return s.waitForLiveMemory(ctx, status, target)
+}
+
+// checkLiveMemoryShrink leaves the running guest alone if its current working
+// set cannot fit below the target's predicted envd limit. MemUsed excludes
+// memory the guest kernel estimates it can safely reclaim. The sample cannot
+// prevent concurrent allocations, so leave room for the kernel and envd.
+func (s *Sandbox) checkLiveMemoryShrink(ctx context.Context, pluggedMB, targetMB int64) error {
+	var m *Metrics
+	var err error
+	if read := s.liveMemoryResize.readGuestMetrics; read != nil {
+		m, err = read(ctx)
+	} else if checks := s.Checks(); checks != nil {
+		m, err = checks.GetMetrics(ctx, liveMemoryUsageTimeout)
+	}
+	if err != nil || m == nil || m.MemUsed <= 0 || m.MemUsed > m.MemTotal {
+		return fmt.Errorf("%w: guest memory metrics are unavailable", ErrLiveMemoryResizeUnavailable)
+	}
+
+	bootMB := s.Config.RamMB
+	unavailable := max(0, ((bootMB+pluggedMB)<<20)-m.MemTotal)
+	targetOnline := max(0, ((bootMB+targetMB)<<20)-unavailable)
+	// Match envd's reserve for its cgroup limit, including the struct page
+	// metadata for the memory remaining in the hotplug region.
+	reserve := min(targetOnline/8, 128<<20) + (targetMB<<20)/64
+	if m.MemUsed >= targetOnline-reserve {
+		return fmt.Errorf("%w: guest uses %d MiB, safe target limit is %d MiB",
+			ErrLiveMemoryShrinkUnsafe, m.MemUsed>>20, max(0, targetOnline-reserve)>>20)
+	}
+
+	return nil
 }
 
 func liveMemoryTarget(totalMB, bootMB int64, status fc.MemoryHotplugStatus) (int64, error) {

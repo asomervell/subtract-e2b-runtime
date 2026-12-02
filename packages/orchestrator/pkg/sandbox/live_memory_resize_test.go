@@ -38,8 +38,36 @@ func liveResizeSandbox() (*Sandbox, *liveResizeDevice) {
 		memoryHotplugMB: 2048,
 		hotplugOps:      device,
 	}
+	sbx.liveMemoryResize.readGuestMetrics = func(context.Context) (*Metrics, error) {
+		device.mu.Lock()
+		defer device.mu.Unlock()
+
+		return &Metrics{MemTotal: (2048 + device.plugged) << 20, MemUsed: 128 << 20}, nil
+	}
 
 	return sbx, device
+}
+
+func TestLiveMemoryShrinkRequiresWorkingSetHeadroom(t *testing.T) {
+	sbx, device := liveResizeSandbox()
+	reserve := func(int64) (func(int64), error) { return func(int64) {}, nil }
+	_, err := sbx.ResizeMemory(t.Context(), 4096, reserve)
+	require.NoError(t, err)
+
+	sbx.liveMemoryResize.readGuestMetrics = func(context.Context) (*Metrics, error) {
+		return &Metrics{MemTotal: 4000 << 20, MemUsed: 2304 << 20}, nil
+	}
+	result, err := sbx.ResizeMemory(t.Context(), 2048, reserve)
+	require.ErrorIs(t, err, ErrLiveMemoryShrinkUnsafe)
+	require.Equal(t, LiveMemoryResizeStatus{RequestedMB: 4096, PluggedMB: 4096, ChargedMB: 4096}, result)
+	require.Equal(t, []int64{2048}, device.sent())
+
+	sbx.liveMemoryResize.readGuestMetrics = func(context.Context) (*Metrics, error) {
+		return nil, context.DeadlineExceeded
+	}
+	_, err = sbx.ResizeMemory(t.Context(), 2048, reserve)
+	require.ErrorIs(t, err, ErrLiveMemoryResizeUnavailable)
+	require.Equal(t, []int64{2048}, device.sent())
 }
 
 func TestLiveMemoryResizeGrowAndReclaim(t *testing.T) {

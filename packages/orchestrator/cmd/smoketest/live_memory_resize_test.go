@@ -134,7 +134,7 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 
 	liveSmokeTouchMemory(t, ctx, second, burstMiB)
 	if os.Getenv("E2B_LIVE_MEMORY_SMOKE_PRESSURE") == "1" {
-		assertLiveSmokeShrinkPending(t, ctx, second, burstMiB, burst)
+		assertLiveSmokeShrinkRefused(t, ctx, second, burstMiB, burst)
 		assertLiveSmokeCapacityRefused(t, ctx, first, burstMiB, burst)
 		secondAlive()
 	}
@@ -147,15 +147,15 @@ func TestLiveMemoryResizeSmoke(t *testing.T) { //nolint:paralleltest // the fixt
 	secondAlive()
 }
 
-func assertLiveSmokeShrinkPending(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, burstMiB int64, budget *liveSmokeBudget) {
+func assertLiveSmokeShrinkRefused(t *testing.T, ctx context.Context, sbx *sandbox.Sandbox, burstMiB int64, budget *liveSmokeBudget) {
 	t.Helper()
 	runLiveSmokeCommand(t, ctx, sbx, "test $(wc -l < /proc/swaps) -eq 1")
 	started := time.Now()
 	result, err := sbx.ResizeMemory(ctx, liveSmokeBootMiB, budget.reserve)
 	t.Logf("%s shrink with a populated tmpfs returned %+v after %s", sbx.Runtime.SandboxID, result, time.Since(started))
-	require.ErrorIs(t, err, sandbox.ErrLiveMemoryResizePending)
-	require.EqualValues(t, liveSmokeBootMiB, result.RequestedMB)
-	require.Greater(t, result.PluggedMB, int64(liveSmokeBootMiB))
+	require.ErrorIs(t, err, sandbox.ErrLiveMemoryShrinkUnsafe)
+	require.Equal(t, burstMiB, result.RequestedMB)
+	require.Equal(t, burstMiB, result.PluggedMB)
 	require.Equal(t, burstMiB, result.ChargedMB)
 }
 

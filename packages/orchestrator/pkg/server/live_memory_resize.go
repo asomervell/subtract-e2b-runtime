@@ -79,7 +79,8 @@ func liveMemoryResizeRPCError(err error) error {
 	switch {
 	case errors.Is(err, fc.ErrMemoryRequestInvalid):
 		return status.Error(codes.InvalidArgument, err.Error())
-	case errors.Is(err, sandbox.ErrLiveMemoryResizeUnavailable), errors.Is(err, sandbox.ErrLiveMemoryResizeActive):
+	case errors.Is(err, sandbox.ErrLiveMemoryResizeUnavailable), errors.Is(err, sandbox.ErrLiveMemoryResizeActive),
+		errors.Is(err, sandbox.ErrLiveMemoryShrinkUnsafe):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, sandbox.ErrLiveMemoryResizePending):
 		return status.Error(codes.Unavailable, err.Error())

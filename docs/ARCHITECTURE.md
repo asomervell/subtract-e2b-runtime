@@ -41,7 +41,9 @@ execution ID, and total memory in MiB. Omit the total to read requested, plugged
 and charged memory. It uses the same local admission lock for boots and bursts, charges
 the increase before asking Firecracker to grow, and retains the charge while an operation
 is pending. Retry the same pending target to notify the guest again after the workload releases
-memory. The RPC requires a verified worker-network mutual TLS identity named in
+memory. Before shrinking, the worker requires a current guest memory reading and refuses
+targets that cannot hold the guest's current working set with headroom. The RPC requires a
+verified worker-network mutual TLS identity named in
 `E2B_TLS_LIVE_MEMORY_RESIZE_ALLOW`.
 
 The operator returns a sandbox to its boot size before taking a memory snapshot or moving
