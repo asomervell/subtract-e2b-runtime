@@ -219,6 +219,21 @@ message SandboxUpdateRequest {
   optional SandboxNetworkEgressConfig egress = 3;
 }
 
+// Internal operator API. The execution ID prevents a stale request from
+// resizing a replacement sandbox on the same worker.
+message SandboxResizeMemoryRequest {
+  string sandbox_id = 1;
+  string execution_id = 2;
+  // An absolute total in MiB. Omit to read the current state.
+  optional int64 memory_mb = 3;
+}
+
+message SandboxResizeMemoryResponse {
+  int64 requested_mb = 1;
+  int64 plugged_mb = 2;
+  int64 charged_mb = 3;
+}
+
 message SandboxDeleteRequest {
   string sandbox_id = 1;
   optional string kill_reason = 2;
@@ -378,6 +393,7 @@ message SandboxListResponse {
 service SandboxService {
   rpc Create(SandboxCreateRequest) returns (SandboxCreateResponse);
   rpc Update(SandboxUpdateRequest) returns (google.protobuf.Empty);
+  rpc ResizeMemory(SandboxResizeMemoryRequest) returns (SandboxResizeMemoryResponse);
   rpc List(google.protobuf.Empty) returns (SandboxListResponse);
   rpc Delete(SandboxDeleteRequest) returns (google.protobuf.Empty);
   rpc Pause(SandboxPauseRequest) returns (SandboxPauseResponse);

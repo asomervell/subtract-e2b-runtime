@@ -372,6 +372,26 @@ func (m *Map) MarkStopping(ctx context.Context, sandboxID, lifecycleID string) b
 	return m.markStoppingAs(ctx, sandboxID, lifecycleID, false, false)
 }
 
+// MarkStoppingForSnapshot closes the update gate before removing a live guest.
+// A resize that started first can finish or settle, but cannot race a pause
+// that would capture a temporary burst in a permanently boot-sized record.
+func (m *Map) MarkStoppingForSnapshot(ctx context.Context, sandboxID, lifecycleID string) error {
+	sbx, ok := m.live.Get(sandboxID)
+	if ok && sbx.LifecycleID == lifecycleID && sbx.liveMemoryResizeEligible() {
+		if !sbx.BeginCheckpoint() {
+			if !sbx.LiveMemoryResizeSnapshotReady() {
+				return ErrLiveMemoryResizeActive
+			}
+
+			return ErrSandboxOperationInProgress
+		}
+		defer sbx.EndCheckpoint()
+	}
+	_, err := m.markStopping(ctx, sandboxID, lifecycleID, false, nil, false, false)
+
+	return err
+}
+
 // EndMigrationStopping ends the lifecycle's migration (Sandbox.EndMigration)
 // and marks it stopping in one critical section, for the migration's own
 // end of the source: between the two as separate steps the sandbox would
@@ -417,6 +437,10 @@ func (m *Map) BeginMigration(sandboxID, lifecycleID string) (*Sandbox, error) {
 		return nil, ErrSandboxMigrating
 	case !sbx.BeginCheckpoint():
 		m.registryMu.Unlock()
+
+		if !sbx.LiveMemoryResizeSnapshotReady() {
+			return nil, ErrLiveMemoryResizeActive
+		}
 
 		return nil, ErrSandboxOperationInProgress
 	}

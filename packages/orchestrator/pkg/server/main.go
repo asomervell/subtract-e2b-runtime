@@ -183,7 +183,10 @@ func New(ctx context.Context, cfg ServiceConfig) (*Server, error) {
 		buildDisk: newBuildDisk(cfg.Config.DefaultCacheDir, cfg.TemplateStorage),
 	}
 	if cfg.HostMetrics != nil {
-		server.hugePages = &hugePageAdmission{read: cfg.HostMetrics.GetMemoryMetrics}
+		server.hugePages = &hugePageAdmission{
+			read:      cfg.HostMetrics.GetMemoryMetrics,
+			readFresh: cfg.HostMetrics.GetFreshMemoryMetrics,
+		}
 	}
 	server.shutdownCtx, server.shutdown = context.WithCancel(context.Background())
 	server.updateMaxSandboxesLimit(ctx)

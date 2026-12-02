@@ -1338,6 +1338,129 @@ func (x *SandboxUpdateRequest) GetEgress() *SandboxNetworkEgressConfig {
 	return nil
 }
 
+// Internal operator API. The execution ID prevents a stale request from
+// resizing a replacement sandbox on the same worker.
+type SandboxResizeMemoryRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	SandboxId   string                 `protobuf:"bytes,1,opt,name=sandbox_id,json=sandboxId,proto3" json:"sandbox_id,omitempty"`
+	ExecutionId string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	// An absolute total in MiB. Omit to read the current state.
+	MemoryMb      *int64 `protobuf:"varint,3,opt,name=memory_mb,json=memoryMb,proto3,oneof" json:"memory_mb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SandboxResizeMemoryRequest) Reset() {
+	*x = SandboxResizeMemoryRequest{}
+	mi := &file_orchestrator_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SandboxResizeMemoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SandboxResizeMemoryRequest) ProtoMessage() {}
+
+func (x *SandboxResizeMemoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orchestrator_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SandboxResizeMemoryRequest.ProtoReflect.Descriptor instead.
+func (*SandboxResizeMemoryRequest) Descriptor() ([]byte, []int) {
+	return file_orchestrator_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SandboxResizeMemoryRequest) GetSandboxId() string {
+	if x != nil {
+		return x.SandboxId
+	}
+	return ""
+}
+
+func (x *SandboxResizeMemoryRequest) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+func (x *SandboxResizeMemoryRequest) GetMemoryMb() int64 {
+	if x != nil && x.MemoryMb != nil {
+		return *x.MemoryMb
+	}
+	return 0
+}
+
+type SandboxResizeMemoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestedMb   int64                  `protobuf:"varint,1,opt,name=requested_mb,json=requestedMb,proto3" json:"requested_mb,omitempty"`
+	PluggedMb     int64                  `protobuf:"varint,2,opt,name=plugged_mb,json=pluggedMb,proto3" json:"plugged_mb,omitempty"`
+	ChargedMb     int64                  `protobuf:"varint,3,opt,name=charged_mb,json=chargedMb,proto3" json:"charged_mb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SandboxResizeMemoryResponse) Reset() {
+	*x = SandboxResizeMemoryResponse{}
+	mi := &file_orchestrator_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SandboxResizeMemoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SandboxResizeMemoryResponse) ProtoMessage() {}
+
+func (x *SandboxResizeMemoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orchestrator_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SandboxResizeMemoryResponse.ProtoReflect.Descriptor instead.
+func (*SandboxResizeMemoryResponse) Descriptor() ([]byte, []int) {
+	return file_orchestrator_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SandboxResizeMemoryResponse) GetRequestedMb() int64 {
+	if x != nil {
+		return x.RequestedMb
+	}
+	return 0
+}
+
+func (x *SandboxResizeMemoryResponse) GetPluggedMb() int64 {
+	if x != nil {
+		return x.PluggedMb
+	}
+	return 0
+}
+
+func (x *SandboxResizeMemoryResponse) GetChargedMb() int64 {
+	if x != nil {
+		return x.ChargedMb
+	}
+	return 0
+}
+
 type SandboxDeleteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SandboxId     string                 `protobuf:"bytes,1,opt,name=sandbox_id,json=sandboxId,proto3" json:"sandbox_id,omitempty"`
@@ -1348,7 +1471,7 @@ type SandboxDeleteRequest struct {
 
 func (x *SandboxDeleteRequest) Reset() {
 	*x = SandboxDeleteRequest{}
-	mi := &file_orchestrator_proto_msgTypes[16]
+	mi := &file_orchestrator_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1360,7 +1483,7 @@ func (x *SandboxDeleteRequest) String() string {
 func (*SandboxDeleteRequest) ProtoMessage() {}
 
 func (x *SandboxDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[16]
+	mi := &file_orchestrator_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1496,7 @@ func (x *SandboxDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxDeleteRequest.ProtoReflect.Descriptor instead.
 func (*SandboxDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{16}
+	return file_orchestrator_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SandboxDeleteRequest) GetSandboxId() string {
@@ -1412,7 +1535,7 @@ type SandboxPauseRequest struct {
 
 func (x *SandboxPauseRequest) Reset() {
 	*x = SandboxPauseRequest{}
-	mi := &file_orchestrator_proto_msgTypes[17]
+	mi := &file_orchestrator_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1424,7 +1547,7 @@ func (x *SandboxPauseRequest) String() string {
 func (*SandboxPauseRequest) ProtoMessage() {}
 
 func (x *SandboxPauseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[17]
+	mi := &file_orchestrator_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +1560,7 @@ func (x *SandboxPauseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPauseRequest.ProtoReflect.Descriptor instead.
 func (*SandboxPauseRequest) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{17}
+	return file_orchestrator_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SandboxPauseRequest) GetSandboxId() string {
@@ -1501,7 +1624,7 @@ type SchedulingMetadata struct {
 
 func (x *SchedulingMetadata) Reset() {
 	*x = SchedulingMetadata{}
-	mi := &file_orchestrator_proto_msgTypes[18]
+	mi := &file_orchestrator_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1513,7 +1636,7 @@ func (x *SchedulingMetadata) String() string {
 func (*SchedulingMetadata) ProtoMessage() {}
 
 func (x *SchedulingMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[18]
+	mi := &file_orchestrator_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1526,7 +1649,7 @@ func (x *SchedulingMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedulingMetadata.ProtoReflect.Descriptor instead.
 func (*SchedulingMetadata) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{18}
+	return file_orchestrator_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SchedulingMetadata) GetMemfileBaseBuildId() string {
@@ -1608,7 +1731,7 @@ type SandboxPauseResponse struct {
 
 func (x *SandboxPauseResponse) Reset() {
 	*x = SandboxPauseResponse{}
-	mi := &file_orchestrator_proto_msgTypes[19]
+	mi := &file_orchestrator_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1620,7 +1743,7 @@ func (x *SandboxPauseResponse) String() string {
 func (*SandboxPauseResponse) ProtoMessage() {}
 
 func (x *SandboxPauseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[19]
+	mi := &file_orchestrator_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1633,7 +1756,7 @@ func (x *SandboxPauseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPauseResponse.ProtoReflect.Descriptor instead.
 func (*SandboxPauseResponse) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{19}
+	return file_orchestrator_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SandboxPauseResponse) GetSchedulingMetadata() *SchedulingMetadata {
@@ -1674,7 +1797,7 @@ type SandboxCheckpointRequest struct {
 
 func (x *SandboxCheckpointRequest) Reset() {
 	*x = SandboxCheckpointRequest{}
-	mi := &file_orchestrator_proto_msgTypes[20]
+	mi := &file_orchestrator_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1686,7 +1809,7 @@ func (x *SandboxCheckpointRequest) String() string {
 func (*SandboxCheckpointRequest) ProtoMessage() {}
 
 func (x *SandboxCheckpointRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[20]
+	mi := &file_orchestrator_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1699,7 +1822,7 @@ func (x *SandboxCheckpointRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxCheckpointRequest.ProtoReflect.Descriptor instead.
 func (*SandboxCheckpointRequest) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{20}
+	return file_orchestrator_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SandboxCheckpointRequest) GetSandboxId() string {
@@ -1745,7 +1868,7 @@ type SandboxCheckpointResponse struct {
 
 func (x *SandboxCheckpointResponse) Reset() {
 	*x = SandboxCheckpointResponse{}
-	mi := &file_orchestrator_proto_msgTypes[21]
+	mi := &file_orchestrator_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1757,7 +1880,7 @@ func (x *SandboxCheckpointResponse) String() string {
 func (*SandboxCheckpointResponse) ProtoMessage() {}
 
 func (x *SandboxCheckpointResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[21]
+	mi := &file_orchestrator_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1770,7 +1893,7 @@ func (x *SandboxCheckpointResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxCheckpointResponse.ProtoReflect.Descriptor instead.
 func (*SandboxCheckpointResponse) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{21}
+	return file_orchestrator_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SandboxCheckpointResponse) GetSchedulingMetadata() *SchedulingMetadata {
@@ -1799,7 +1922,7 @@ type SandboxCheckpointNetwork struct {
 
 func (x *SandboxCheckpointNetwork) Reset() {
 	*x = SandboxCheckpointNetwork{}
-	mi := &file_orchestrator_proto_msgTypes[22]
+	mi := &file_orchestrator_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1811,7 +1934,7 @@ func (x *SandboxCheckpointNetwork) String() string {
 func (*SandboxCheckpointNetwork) ProtoMessage() {}
 
 func (x *SandboxCheckpointNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[22]
+	mi := &file_orchestrator_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1824,7 +1947,7 @@ func (x *SandboxCheckpointNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxCheckpointNetwork.ProtoReflect.Descriptor instead.
 func (*SandboxCheckpointNetwork) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{22}
+	return file_orchestrator_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SandboxCheckpointNetwork) GetPlacement() *SandboxNetworkPlacement {
@@ -1876,7 +1999,7 @@ type RunningSandbox struct {
 
 func (x *RunningSandbox) Reset() {
 	*x = RunningSandbox{}
-	mi := &file_orchestrator_proto_msgTypes[23]
+	mi := &file_orchestrator_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +2011,7 @@ func (x *RunningSandbox) String() string {
 func (*RunningSandbox) ProtoMessage() {}
 
 func (x *RunningSandbox) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[23]
+	mi := &file_orchestrator_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1901,7 +2024,7 @@ func (x *RunningSandbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunningSandbox.ProtoReflect.Descriptor instead.
 func (*RunningSandbox) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{23}
+	return file_orchestrator_proto_rawDescGZIP(), []int{25}
 }
 
 // Deprecated: Marked as deprecated in orchestrator.proto.
@@ -1998,7 +2121,7 @@ type SandboxListResponse struct {
 
 func (x *SandboxListResponse) Reset() {
 	*x = SandboxListResponse{}
-	mi := &file_orchestrator_proto_msgTypes[24]
+	mi := &file_orchestrator_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2010,7 +2133,7 @@ func (x *SandboxListResponse) String() string {
 func (*SandboxListResponse) ProtoMessage() {}
 
 func (x *SandboxListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orchestrator_proto_msgTypes[24]
+	mi := &file_orchestrator_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2023,7 +2146,7 @@ func (x *SandboxListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxListResponse.ProtoReflect.Descriptor instead.
 func (*SandboxListResponse) Descriptor() ([]byte, []int) {
-	return file_orchestrator_proto_rawDescGZIP(), []int{24}
+	return file_orchestrator_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SandboxListResponse) GetSandboxes() []*RunningSandbox {
@@ -2177,7 +2300,20 @@ const file_orchestrator_proto_rawDesc = "" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\aendTime\x88\x01\x01\x128\n" +
 	"\x06egress\x18\x03 \x01(\v2\x1b.SandboxNetworkEgressConfigH\x01R\x06egress\x88\x01\x01B\v\n" +
 	"\t_end_timeB\t\n" +
-	"\a_egress\"k\n" +
+	"\a_egress\"\x8e\x01\n" +
+	"\x1aSandboxResizeMemoryRequest\x12\x1d\n" +
+	"\n" +
+	"sandbox_id\x18\x01 \x01(\tR\tsandboxId\x12!\n" +
+	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12 \n" +
+	"\tmemory_mb\x18\x03 \x01(\x03H\x00R\bmemoryMb\x88\x01\x01B\f\n" +
+	"\n" +
+	"_memory_mb\"~\n" +
+	"\x1bSandboxResizeMemoryResponse\x12!\n" +
+	"\frequested_mb\x18\x01 \x01(\x03R\vrequestedMb\x12\x1d\n" +
+	"\n" +
+	"plugged_mb\x18\x02 \x01(\x03R\tpluggedMb\x12\x1d\n" +
+	"\n" +
+	"charged_mb\x18\x03 \x01(\x03R\tchargedMb\"k\n" +
 	"\x14SandboxDeleteRequest\x12\x1d\n" +
 	"\n" +
 	"sandbox_id\x18\x01 \x01(\tR\tsandboxId\x12$\n" +
@@ -2253,10 +2389,11 @@ const file_orchestrator_proto_rawDesc = "" +
 	"\x1cGUEST_EVENT_CRASH_NO_RESTART\x10\x03\x12\x17\n" +
 	"\x13GUEST_EVENT_FAILURE\x10\x04\x12\x17\n" +
 	"\x13GUEST_EVENT_UNKNOWN\x10\x05\x12\"\n" +
-	"\x1eGUEST_EVENT_CRASH_WITH_RESTART\x10\x062\xec\x02\n" +
+	"\x1eGUEST_EVENT_CRASH_WITH_RESTART\x10\x062\xb7\x03\n" +
 	"\x0eSandboxService\x127\n" +
 	"\x06Create\x12\x15.SandboxCreateRequest\x1a\x16.SandboxCreateResponse\x127\n" +
-	"\x06Update\x12\x15.SandboxUpdateRequest\x1a\x16.google.protobuf.Empty\x124\n" +
+	"\x06Update\x12\x15.SandboxUpdateRequest\x1a\x16.google.protobuf.Empty\x12I\n" +
+	"\fResizeMemory\x12\x1b.SandboxResizeMemoryRequest\x1a\x1c.SandboxResizeMemoryResponse\x124\n" +
 	"\x04List\x12\x16.google.protobuf.Empty\x1a\x14.SandboxListResponse\x127\n" +
 	"\x06Delete\x12\x15.SandboxDeleteRequest\x1a\x16.google.protobuf.Empty\x124\n" +
 	"\x05Pause\x12\x14.SandboxPauseRequest\x1a\x15.SandboxPauseResponse\x12C\n" +
@@ -2276,7 +2413,7 @@ func file_orchestrator_proto_rawDescGZIP() []byte {
 }
 
 var file_orchestrator_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_orchestrator_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_orchestrator_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_orchestrator_proto_goTypes = []any{
 	(GuestEvent)(0),                      // 0: GuestEvent
 	(*SandboxConfig)(nil),                // 1: SandboxConfig
@@ -2295,71 +2432,75 @@ var file_orchestrator_proto_goTypes = []any{
 	(*SandboxCreateResponse)(nil),        // 14: SandboxCreateResponse
 	(*SandboxNetworkPlacement)(nil),      // 15: SandboxNetworkPlacement
 	(*SandboxUpdateRequest)(nil),         // 16: SandboxUpdateRequest
-	(*SandboxDeleteRequest)(nil),         // 17: SandboxDeleteRequest
-	(*SandboxPauseRequest)(nil),          // 18: SandboxPauseRequest
-	(*SchedulingMetadata)(nil),           // 19: SchedulingMetadata
-	(*SandboxPauseResponse)(nil),         // 20: SandboxPauseResponse
-	(*SandboxCheckpointRequest)(nil),     // 21: SandboxCheckpointRequest
-	(*SandboxCheckpointResponse)(nil),    // 22: SandboxCheckpointResponse
-	(*SandboxCheckpointNetwork)(nil),     // 23: SandboxCheckpointNetwork
-	(*RunningSandbox)(nil),               // 24: RunningSandbox
-	(*SandboxListResponse)(nil),          // 25: SandboxListResponse
-	nil,                                  // 26: SandboxConfig.EnvVarsEntry
-	nil,                                  // 27: SandboxConfig.MetadataEntry
-	nil,                                  // 28: SandboxIam.TokensEntry
-	nil,                                  // 29: SandboxNetworkTransform.HeadersEntry
-	nil,                                  // 30: SandboxNetworkEgressConfig.RulesEntry
-	nil,                                  // 31: SandboxCheckpointRequest.MetadataEntry
-	(*timestamppb.Timestamp)(nil),        // 32: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),                // 33: google.protobuf.Empty
+	(*SandboxResizeMemoryRequest)(nil),   // 17: SandboxResizeMemoryRequest
+	(*SandboxResizeMemoryResponse)(nil),  // 18: SandboxResizeMemoryResponse
+	(*SandboxDeleteRequest)(nil),         // 19: SandboxDeleteRequest
+	(*SandboxPauseRequest)(nil),          // 20: SandboxPauseRequest
+	(*SchedulingMetadata)(nil),           // 21: SchedulingMetadata
+	(*SandboxPauseResponse)(nil),         // 22: SandboxPauseResponse
+	(*SandboxCheckpointRequest)(nil),     // 23: SandboxCheckpointRequest
+	(*SandboxCheckpointResponse)(nil),    // 24: SandboxCheckpointResponse
+	(*SandboxCheckpointNetwork)(nil),     // 25: SandboxCheckpointNetwork
+	(*RunningSandbox)(nil),               // 26: RunningSandbox
+	(*SandboxListResponse)(nil),          // 27: SandboxListResponse
+	nil,                                  // 28: SandboxConfig.EnvVarsEntry
+	nil,                                  // 29: SandboxConfig.MetadataEntry
+	nil,                                  // 30: SandboxIam.TokensEntry
+	nil,                                  // 31: SandboxNetworkTransform.HeadersEntry
+	nil,                                  // 32: SandboxNetworkEgressConfig.RulesEntry
+	nil,                                  // 33: SandboxCheckpointRequest.MetadataEntry
+	(*timestamppb.Timestamp)(nil),        // 34: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                // 35: google.protobuf.Empty
 }
 var file_orchestrator_proto_depIdxs = []int32{
-	26, // 0: SandboxConfig.env_vars:type_name -> SandboxConfig.EnvVarsEntry
-	27, // 1: SandboxConfig.metadata:type_name -> SandboxConfig.MetadataEntry
+	28, // 0: SandboxConfig.env_vars:type_name -> SandboxConfig.EnvVarsEntry
+	29, // 1: SandboxConfig.metadata:type_name -> SandboxConfig.MetadataEntry
 	6,  // 2: SandboxConfig.network:type_name -> SandboxNetworkConfig
 	5,  // 3: SandboxConfig.volumeMounts:type_name -> SandboxVolumeMount
 	4,  // 4: SandboxConfig.auto_resume:type_name -> SandboxAutoResumeConfig
 	2,  // 5: SandboxConfig.iam:type_name -> SandboxIam
-	28, // 6: SandboxIam.tokens:type_name -> SandboxIam.TokensEntry
+	30, // 6: SandboxIam.tokens:type_name -> SandboxIam.TokensEntry
 	10, // 7: SandboxNetworkConfig.egress:type_name -> SandboxNetworkEgressConfig
 	12, // 8: SandboxNetworkConfig.ingress:type_name -> SandboxNetworkIngressConfig
-	29, // 9: SandboxNetworkTransform.headers:type_name -> SandboxNetworkTransform.HeadersEntry
+	31, // 9: SandboxNetworkTransform.headers:type_name -> SandboxNetworkTransform.HeadersEntry
 	7,  // 10: SandboxNetworkRule.transform:type_name -> SandboxNetworkTransform
 	8,  // 11: SandboxNetworkDomainRules.rules:type_name -> SandboxNetworkRule
-	30, // 12: SandboxNetworkEgressConfig.rules:type_name -> SandboxNetworkEgressConfig.RulesEntry
+	32, // 12: SandboxNetworkEgressConfig.rules:type_name -> SandboxNetworkEgressConfig.RulesEntry
 	11, // 13: SandboxNetworkEgressConfig.egress_proxy_tls:type_name -> SandboxNetworkEgressProxyTLS
 	1,  // 14: SandboxCreateRequest.sandbox:type_name -> SandboxConfig
-	32, // 15: SandboxCreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	32, // 16: SandboxCreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	19, // 17: SandboxCreateResponse.scheduling_metadata:type_name -> SchedulingMetadata
+	34, // 15: SandboxCreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	34, // 16: SandboxCreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	21, // 17: SandboxCreateResponse.scheduling_metadata:type_name -> SchedulingMetadata
 	15, // 18: SandboxCreateResponse.network_placement:type_name -> SandboxNetworkPlacement
-	32, // 19: SandboxUpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	34, // 19: SandboxUpdateRequest.end_time:type_name -> google.protobuf.Timestamp
 	10, // 20: SandboxUpdateRequest.egress:type_name -> SandboxNetworkEgressConfig
-	19, // 21: SandboxPauseResponse.scheduling_metadata:type_name -> SchedulingMetadata
-	31, // 22: SandboxCheckpointRequest.metadata:type_name -> SandboxCheckpointRequest.MetadataEntry
-	19, // 23: SandboxCheckpointResponse.scheduling_metadata:type_name -> SchedulingMetadata
-	23, // 24: SandboxCheckpointResponse.network:type_name -> SandboxCheckpointNetwork
+	21, // 21: SandboxPauseResponse.scheduling_metadata:type_name -> SchedulingMetadata
+	33, // 22: SandboxCheckpointRequest.metadata:type_name -> SandboxCheckpointRequest.MetadataEntry
+	21, // 23: SandboxCheckpointResponse.scheduling_metadata:type_name -> SchedulingMetadata
+	25, // 24: SandboxCheckpointResponse.network:type_name -> SandboxCheckpointNetwork
 	15, // 25: SandboxCheckpointNetwork.placement:type_name -> SandboxNetworkPlacement
 	1,  // 26: RunningSandbox.config:type_name -> SandboxConfig
-	32, // 27: RunningSandbox.start_time:type_name -> google.protobuf.Timestamp
+	34, // 27: RunningSandbox.start_time:type_name -> google.protobuf.Timestamp
 	0,  // 28: RunningSandbox.guest_event:type_name -> GuestEvent
-	24, // 29: SandboxListResponse.sandboxes:type_name -> RunningSandbox
+	26, // 29: SandboxListResponse.sandboxes:type_name -> RunningSandbox
 	3,  // 30: SandboxIam.TokensEntry.value:type_name -> SandboxIamToken
 	9,  // 31: SandboxNetworkEgressConfig.RulesEntry.value:type_name -> SandboxNetworkDomainRules
 	13, // 32: SandboxService.Create:input_type -> SandboxCreateRequest
 	16, // 33: SandboxService.Update:input_type -> SandboxUpdateRequest
-	33, // 34: SandboxService.List:input_type -> google.protobuf.Empty
-	17, // 35: SandboxService.Delete:input_type -> SandboxDeleteRequest
-	18, // 36: SandboxService.Pause:input_type -> SandboxPauseRequest
-	21, // 37: SandboxService.Checkpoint:input_type -> SandboxCheckpointRequest
-	14, // 38: SandboxService.Create:output_type -> SandboxCreateResponse
-	33, // 39: SandboxService.Update:output_type -> google.protobuf.Empty
-	25, // 40: SandboxService.List:output_type -> SandboxListResponse
-	33, // 41: SandboxService.Delete:output_type -> google.protobuf.Empty
-	20, // 42: SandboxService.Pause:output_type -> SandboxPauseResponse
-	22, // 43: SandboxService.Checkpoint:output_type -> SandboxCheckpointResponse
-	38, // [38:44] is the sub-list for method output_type
-	32, // [32:38] is the sub-list for method input_type
+	17, // 34: SandboxService.ResizeMemory:input_type -> SandboxResizeMemoryRequest
+	35, // 35: SandboxService.List:input_type -> google.protobuf.Empty
+	19, // 36: SandboxService.Delete:input_type -> SandboxDeleteRequest
+	20, // 37: SandboxService.Pause:input_type -> SandboxPauseRequest
+	23, // 38: SandboxService.Checkpoint:input_type -> SandboxCheckpointRequest
+	14, // 39: SandboxService.Create:output_type -> SandboxCreateResponse
+	35, // 40: SandboxService.Update:output_type -> google.protobuf.Empty
+	18, // 41: SandboxService.ResizeMemory:output_type -> SandboxResizeMemoryResponse
+	27, // 42: SandboxService.List:output_type -> SandboxListResponse
+	35, // 43: SandboxService.Delete:output_type -> google.protobuf.Empty
+	22, // 44: SandboxService.Pause:output_type -> SandboxPauseResponse
+	24, // 45: SandboxService.Checkpoint:output_type -> SandboxCheckpointResponse
+	39, // [39:46] is the sub-list for method output_type
+	32, // [32:39] is the sub-list for method input_type
 	32, // [32:32] is the sub-list for extension type_name
 	32, // [32:32] is the sub-list for extension extendee
 	0,  // [0:32] is the sub-list for field type_name
@@ -2379,16 +2520,17 @@ func file_orchestrator_proto_init() {
 	file_orchestrator_proto_msgTypes[13].OneofWrappers = []any{}
 	file_orchestrator_proto_msgTypes[15].OneofWrappers = []any{}
 	file_orchestrator_proto_msgTypes[16].OneofWrappers = []any{}
-	file_orchestrator_proto_msgTypes[21].OneofWrappers = []any{}
-	file_orchestrator_proto_msgTypes[22].OneofWrappers = []any{}
+	file_orchestrator_proto_msgTypes[18].OneofWrappers = []any{}
 	file_orchestrator_proto_msgTypes[23].OneofWrappers = []any{}
+	file_orchestrator_proto_msgTypes[24].OneofWrappers = []any{}
+	file_orchestrator_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orchestrator_proto_rawDesc), len(file_orchestrator_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   31,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

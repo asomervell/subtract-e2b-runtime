@@ -228,7 +228,12 @@ func (s *Server) RestorePaused(ctx context.Context, api *orchestrator.SandboxCon
 	if err != nil {
 		return nil, err
 	}
-	defer releaseHugePages()
+	keepBootReservation := false
+	defer func() {
+		if !keepBootReservation {
+			releaseHugePages()
+		}
+	}()
 
 	template, meta, profile, releaseTemplate, err := s.pinTemplateWithProfile(ctx, buildID, true, api.GetMaxSandboxLength())
 	if err != nil {
@@ -244,6 +249,19 @@ func (s *Server) RestorePaused(ctx context.Context, api *orchestrator.SandboxCon
 		releaseTemplate()
 
 		return nil, err
+	}
+	if s.config.EnableLiveMemoryResize {
+		_, requestedMB, err := startMemory(meta, config, false)
+		if err != nil {
+			releaseTemplate()
+
+			return nil, err
+		}
+		if err := s.configureLiveMemoryResize(config, false, meta.MemoryHotplugMB, requestedMB); err != nil {
+			releaseTemplate()
+
+			return nil, err
+		}
 	}
 	sbx, err := s.sandboxFactory.ResumeSandbox(ctx, template, config,
 		sandboxtypes.RuntimeMetadata{
@@ -262,7 +280,15 @@ func (s *Server) RestorePaused(ctx context.Context, api *orchestrator.SandboxCon
 
 		return nil, err
 	}
-	s.setupSandboxLifecycle(ctx, sbx, releaseTemplate)
+	if config.LiveMemoryResize {
+		keepBootReservation = true
+		s.setupSandboxLifecycle(ctx, sbx, func() {
+			releaseHugePages()
+			releaseTemplate()
+		})
+	} else {
+		s.setupSandboxLifecycle(ctx, sbx, releaseTemplate)
+	}
 
 	return sbx, nil
 }

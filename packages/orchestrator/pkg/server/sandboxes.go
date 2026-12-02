@@ -344,7 +344,12 @@ func (s *Server) Create(ctx context.Context, req *orchestrator.SandboxCreateRequ
 	if err != nil {
 		return nil, err
 	}
-	defer releaseHugePages()
+	keepBootReservation := false
+	defer func() {
+		if !keepBootReservation {
+			releaseHugePages()
+		}
+	}()
 
 	// Pinned: eviction Closes a template, which deletes its snapfile/metafile
 	// from disk, so a template backing a running sandbox must not be evictable.
@@ -422,6 +427,9 @@ func (s *Server) Create(ctx context.Context, req *orchestrator.SandboxCreateRequ
 
 		return nil, err
 	}
+	if err := s.configureLiveMemoryResize(config, filesystemBooted, meta.MemoryHotplugMB, requestedHotplugMB); err != nil {
+		return nil, err
+	}
 	if requestedHotplugMB > 0 {
 		// The handshake reserves whole slots, so the charge is the request rounded up to one.
 		releaseRequested, err := s.admitHugePagesMB(ctx, runtime.SandboxID, fc.MemoryHotplugUsableMB(requestedHotplugMB, 0))
@@ -458,7 +466,10 @@ func (s *Server) Create(ctx context.Context, req *orchestrator.SandboxCreateRequ
 	} else {
 		// Defer routing until after the resume-time envd upgrade's post-/init
 		// (see markSandboxLive below).
-		opts := []sandbox.ResumeOption{sandbox.WithDeferredLiveRegistration(), sandbox.WithGuestMemoryReserved(releaseHugePages)}
+		opts := []sandbox.ResumeOption{sandbox.WithDeferredLiveRegistration()}
+		if !config.LiveMemoryResize {
+			opts = append(opts, sandbox.WithGuestMemoryReserved(releaseHugePages))
+		}
 		if rebootOnReset {
 			opts = append(opts, sandbox.WithRebootOnGuestReset(s.startRebootReport(guestOSLabel(config))))
 		}
@@ -543,7 +554,15 @@ func (s *Server) Create(ctx context.Context, req *orchestrator.SandboxCreateRequ
 	networkMode = sbx.NetworkMode()
 
 	rollback.Add(ctx, func(ctx context.Context) error { return stopAndCloseSandbox(ctx, sbx) })
-	s.setupSandboxLifecycle(ctx, sbx, releaseTemplate)
+	if config.LiveMemoryResize {
+		keepBootReservation = true
+		s.setupSandboxLifecycle(ctx, sbx, func() {
+			releaseHugePages()
+			releaseTemplate()
+		})
+	} else {
+		s.setupSandboxLifecycle(ctx, sbx, releaseTemplate)
+	}
 
 	// Resume-time envd live-upgrade. The API /resume maps to Create
 	// with snapshot=true, so this is the real resume path. Flag-driven,
@@ -938,7 +957,7 @@ func (s *Server) List(ctx context.Context, _ *emptypb.Empty) (*orchestrator.Sand
 			ExecutionId: sbx.Runtime.ExecutionID,
 			Vcpu:        sbx.Config.Vcpu,
 			RamMb:       sbx.Config.RamMB,
-			MemoryMb:    new(sbx.MemoryMB()),
+			MemoryMb:    new(sbx.ConfiguredMemoryMB()),
 		}
 		if sbx.GuestPoweredOff() {
 			entry.Ended = true
@@ -1951,7 +1970,14 @@ func (s *Server) pauseWith(ctx context.Context, in *orchestrator.SandboxPauseReq
 		}
 	}()
 
-	marked := s.sandboxFactory.Sandboxes.MarkStopping(ctx, sbx.Runtime.SandboxID, sbx.LifecycleID)
+	markErr := s.sandboxFactory.Sandboxes.MarkStoppingForSnapshot(ctx, sbx.Runtime.SandboxID, sbx.LifecycleID)
+	if errors.Is(markErr, sandbox.ErrLiveMemoryResizeActive) {
+		return nil, checkpointInProgressStatus(codes.ResourceExhausted, "sandbox '%s' must return to boot memory before it can pause, please retry", in.GetSandboxId()).Err()
+	}
+	if errors.Is(markErr, sandbox.ErrSandboxOperationInProgress) {
+		return nil, checkpointInProgressStatus(codes.ResourceExhausted, "sandbox '%s' has an operation in progress, please retry", in.GetSandboxId()).Err()
+	}
+	marked := markErr == nil
 	if !marked && sbx.MigrationInFlight() {
 		return nil, migratingRetryStatus(sbx.Runtime.SandboxID)
 	}
@@ -2046,7 +2072,7 @@ func (s *Server) pauseWith(ctx context.Context, in *orchestrator.SandboxPauseReq
 	// Skip it for a filesystem-only pause: that snapshot has no memory diff, so a
 	// memory resume of it would just fail (the resume is reserved for memory
 	// snapshots; fs-only is a reboot) — there is no memory working set to harvest.
-	if !filesystemOnly {
+	if !filesystemOnly && !sbx.Config.LiveMemoryResize {
 		s.harvestResumePrefetchAsync(ctx, sbx, res, in.GetBuildId(), res.objectMetadata, harvestSourcePause)
 	}
 
@@ -2195,6 +2221,9 @@ func (s *Server) checkpointRoute(ctx context.Context, sbx *sandbox.Sandbox) (str
 }
 
 func (s *Server) Checkpoint(ctx context.Context, in *orchestrator.SandboxCheckpointRequest) (*orchestrator.SandboxCheckpointResponse, error) {
+	if s.config.EnableLiveMemoryResize {
+		return nil, status.Error(codes.FailedPrecondition, "use pause and resume instead of checkpoint on a live memory resize worker")
+	}
 	releaseWork := s.info.TrackWork()
 	defer releaseWork()
 

@@ -28,6 +28,27 @@ Two ideas drive the design:
    tracks *that* it runs (Postgres/Redis); the orchestrator on each node owns *how* it runs
    (Firecracker, networking, storage). Sandbox traffic never passes through the API.
 
+### Live memory resize pilot
+
+Set `ENABLE_LIVE_MEMORY_RESIZE=true` on dedicated sandbox workers with a persistent 2 MiB
+hugepage pool. These workers serve memory-backed templates with a virtio-mem region and
+start guests at boot RAM. Use a guest kernel with built-in virtio-mem and a Firecracker
+release compatible with the template. The workers restore these guests with anonymous
+userfaultfd backing so the guest can unplug and return pages while it is running.
+
+The internal worker gRPC method `SandboxService.ResizeMemory` takes the sandbox ID,
+execution ID, and total memory in MiB. Omit the total to read requested, plugged,
+and charged memory. It uses the same local admission lock for boots and bursts, charges
+the increase before asking Firecracker to grow, and retains the charge while an operation
+is pending. Use the private worker network and its mutual TLS configuration for this RPC.
+
+The operator returns a sandbox to its boot size before taking a memory snapshot or moving
+it. Use pause and resume to persist it on pilot workers. The public API continues to
+record the boot size for this pilot. Worker accounting
+includes the burst. The pilot conservatively counts active grants alongside physical
+hugepage usage, so it needs spare pages beyond the sum of the grants. Fleet-wide automatic
+resize, placement of bursts, and migration policy are outside this worker RPC.
+
 ## System overview
 
 ```mermaid

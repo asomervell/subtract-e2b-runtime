@@ -297,7 +297,9 @@ func (f *Factory) rebootOnStart(ctx context.Context, old *Sandbox, report StartR
 // seals of an earlier one. A failed rootfs seal leaves the overlay without a
 // whole writable cache, which a boot must not use.
 func (s *Sandbox) claimForReboot(ctx context.Context) error {
-	if !s.BeginCheckpoint() {
+	// A reboot from disk needs the checkpoint exclusion but the dead VM's
+	// burst does not participate. Its capacity is returned by the exit watcher.
+	if !s.checkpointInFlight.CompareAndSwap(false, true) {
 		return errCheckpointInFlight
 	}
 

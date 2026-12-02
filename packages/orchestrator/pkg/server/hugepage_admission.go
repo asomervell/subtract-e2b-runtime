@@ -30,7 +30,8 @@ import (
 type hugePageAdmission struct {
 	// read serves the last good sample when a read fails, and errs only
 	// before the first one.
-	read func(context.Context) (*metrics.MemoryMetrics, error)
+	read      func(context.Context) (*metrics.MemoryMetrics, error)
+	readFresh func(context.Context) (*metrics.MemoryMetrics, error)
 
 	mu         sync.Mutex
 	pendingMiB int64
@@ -128,6 +129,16 @@ func usesHugePages(sbx *sandbox.Sandbox) bool { return sbx.Config.HugePages }
 // It charges boot RAM: a requested size is checked against the template first, which is read
 // later, and charged then (admitHugePagesMB).
 func (s *Server) admitHugePages(ctx context.Context, cfg *orchestrator.SandboxConfig) (func(), error) {
+	if s.config.EnableLiveMemoryResize {
+		mb := cfg.GetRamMb()
+		release, err := s.reserveResizePages(ctx, mb)
+		if err != nil {
+			return nil, err
+		}
+
+		return func() { release(mb) }, nil
+	}
+
 	return s.admitHugePagesMB(ctx, cfg.GetSandboxId(), cfg.GetRamMb())
 }
 

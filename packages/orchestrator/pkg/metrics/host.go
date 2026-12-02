@@ -126,6 +126,11 @@ func (h *HostMetrics) GetMemoryMetrics(ctx context.Context) (*MemoryMetrics, err
 	return h.keepLastGood(readMemory(ctx))
 }
 
+// GetFreshMemoryMetrics returns an error when a current sample is unavailable.
+func (h *HostMetrics) GetFreshMemoryMetrics(ctx context.Context) (*MemoryMetrics, error) {
+	return readMemory(ctx)
+}
+
 func (h *HostMetrics) keepLastGood(memory *MemoryMetrics, err error) (*MemoryMetrics, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

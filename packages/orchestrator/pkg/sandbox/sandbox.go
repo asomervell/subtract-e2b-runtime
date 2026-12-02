@@ -149,6 +149,9 @@ type Config struct {
 	// plugged into the hotplug region. 0 keeps what the snapshot had asked for (nothing for a
 	// template build or a fresh cold boot).
 	MemoryMB int64
+	// LiveMemoryResize enables transient virtio-mem resizing on a worker that
+	// admits each burst against its HugeTLB pool.
+	LiveMemoryResize bool
 
 	// TotalDiskSizeMB optional, now used only for metrics.
 	TotalDiskSizeMB   int64
@@ -536,6 +539,7 @@ type Sandbox struct {
 	// resume's target or what its snapshot had asked for, or a cold boot's request. Pause
 	// records it.
 	memoryHotplugRequestedMB int64
+	liveMemoryResize         liveMemoryResizeState
 	// memoryResize is this start's change to the plugged memory, which the start completes once
 	// envd answered; nil when the size did not change. Completing it claims it, so it runs once
 	// per lifecycle, however many times ResumeVM runs the same sandbox.
@@ -720,7 +724,16 @@ type Sandbox struct {
 // resume-fresh; false means one is already running and the caller must
 // refuse. Pair with EndCheckpoint.
 func (s *Sandbox) BeginCheckpoint() bool {
-	return s.checkpointInFlight.CompareAndSwap(false, true)
+	if !s.checkpointInFlight.CompareAndSwap(false, true) {
+		return false
+	}
+	if !s.LiveMemoryResizeSnapshotReady() {
+		s.checkpointInFlight.Store(false)
+
+		return false
+	}
+
+	return true
 }
 
 // CheckpointInFlight reports a checkpoint between BeginCheckpoint and
@@ -821,9 +834,15 @@ func (s *Sandbox) MemoryHotplugMB() int64 {
 	return s.memoryHotplugMB
 }
 
-// MemoryMB is the memory this sandbox runs with, in MiB: boot RAM plus what it asked Firecracker
-// to plug, including a size kept from its snapshot. The node's accounting counts this, not boot RAM.
+// MemoryMB is the worker's full charge for this sandbox, including burst
+// capacity still held for a virtio-mem request in flight.
 func (s *Sandbox) MemoryMB() int64 {
+	return s.ConfiguredMemoryMB() + s.liveMemoryResize.chargedMB.Load()
+}
+
+// ConfiguredMemoryMB is this execution's persisted size, in MiB. A temporary
+// virtio-mem burst is excluded.
+func (s *Sandbox) ConfiguredMemoryMB() int64 {
 	return s.Config.RamMB + s.memoryHotplugRequestedMB
 }
 
@@ -2559,7 +2578,10 @@ func (f *Factory) ResumeSandbox(
 	// gate would switch memfd and synchronous write-protect on for any current
 	// Firecracker.
 	restore := config.GuestProfile().Restore()
-	useMemfd := !restore.NoMemfd && fc.FCSupportsMemfd(config.FirecrackerConfig.FirecrackerVersion) &&
+	// The opt-in burst path needs anonymous memory: the shared memfd's mapped
+	// prefix cannot safely grow once the VM runs.
+	liveMemoryResize := sbx.liveMemoryResizeEligible()
+	useMemfd := !liveMemoryResize && !restore.NoMemfd && fc.FCSupportsMemfd(config.FirecrackerConfig.FirecrackerVersion) &&
 		f.featureFlags.BoolFlag(ctx, featureflags.UseMemFdFlag, sandboxLDContext(runtime, config))
 
 	// Synchronous WP fault delivery (vs the kernel's in-place WP_ASYNC clears).
@@ -2567,7 +2589,7 @@ func (f *Factory) ResumeSandbox(
 	// The operator must only enable the flag where the deployed FC accepts
 	// use_sync_wp: FC's MemBackendConfig is deny_unknown_fields, so a mismatch
 	// fails the snapshot load loudly instead of silently downgrading.
-	useSyncWP := !restore.NoSyncWriteProtect && f.featureFlags.BoolFlag(ctx, featureflags.UseSyncWPFlag, sandboxLDContext(runtime, config))
+	useSyncWP := !liveMemoryResize && !restore.NoSyncWriteProtect && f.featureFlags.BoolFlag(ctx, featureflags.UseSyncWPFlag, sandboxLDContext(runtime, config))
 	// Throwaway resumes (e.g. the pause-resume prefetch harvest) promise "no
 	// per-sandbox metrics" and never pause, so counting them would inflate the
 	// wp_mode denominator with resumes that can never contribute wp_resolve or
@@ -3185,6 +3207,9 @@ func (s *Sandbox) Pause(
 	pauseOpts, err := newPauseOptions(opts...)
 	if err != nil {
 		return nil, err
+	}
+	if !s.LiveMemoryResizeSnapshotReady() {
+		return nil, ErrLiveMemoryResizeActive
 	}
 
 	if s.GuestPoweredOff() {

@@ -20,12 +20,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SandboxService_Create_FullMethodName     = "/SandboxService/Create"
-	SandboxService_Update_FullMethodName     = "/SandboxService/Update"
-	SandboxService_List_FullMethodName       = "/SandboxService/List"
-	SandboxService_Delete_FullMethodName     = "/SandboxService/Delete"
-	SandboxService_Pause_FullMethodName      = "/SandboxService/Pause"
-	SandboxService_Checkpoint_FullMethodName = "/SandboxService/Checkpoint"
+	SandboxService_Create_FullMethodName       = "/SandboxService/Create"
+	SandboxService_Update_FullMethodName       = "/SandboxService/Update"
+	SandboxService_ResizeMemory_FullMethodName = "/SandboxService/ResizeMemory"
+	SandboxService_List_FullMethodName         = "/SandboxService/List"
+	SandboxService_Delete_FullMethodName       = "/SandboxService/Delete"
+	SandboxService_Pause_FullMethodName        = "/SandboxService/Pause"
+	SandboxService_Checkpoint_FullMethodName   = "/SandboxService/Checkpoint"
 )
 
 // SandboxServiceClient is the client API for SandboxService service.
@@ -34,6 +35,7 @@ const (
 type SandboxServiceClient interface {
 	Create(ctx context.Context, in *SandboxCreateRequest, opts ...grpc.CallOption) (*SandboxCreateResponse, error)
 	Update(ctx context.Context, in *SandboxUpdateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	ResizeMemory(ctx context.Context, in *SandboxResizeMemoryRequest, opts ...grpc.CallOption) (*SandboxResizeMemoryResponse, error)
 	List(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*SandboxListResponse, error)
 	Delete(ctx context.Context, in *SandboxDeleteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	Pause(ctx context.Context, in *SandboxPauseRequest, opts ...grpc.CallOption) (*SandboxPauseResponse, error)
@@ -62,6 +64,16 @@ func (c *sandboxServiceClient) Update(ctx context.Context, in *SandboxUpdateRequ
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, SandboxService_Update_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sandboxServiceClient) ResizeMemory(ctx context.Context, in *SandboxResizeMemoryRequest, opts ...grpc.CallOption) (*SandboxResizeMemoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SandboxResizeMemoryResponse)
+	err := c.cc.Invoke(ctx, SandboxService_ResizeMemory_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +126,7 @@ func (c *sandboxServiceClient) Checkpoint(ctx context.Context, in *SandboxCheckp
 type SandboxServiceServer interface {
 	Create(context.Context, *SandboxCreateRequest) (*SandboxCreateResponse, error)
 	Update(context.Context, *SandboxUpdateRequest) (*emptypb.Empty, error)
+	ResizeMemory(context.Context, *SandboxResizeMemoryRequest) (*SandboxResizeMemoryResponse, error)
 	List(context.Context, *emptypb.Empty) (*SandboxListResponse, error)
 	Delete(context.Context, *SandboxDeleteRequest) (*emptypb.Empty, error)
 	Pause(context.Context, *SandboxPauseRequest) (*SandboxPauseResponse, error)
@@ -133,6 +146,9 @@ func (UnimplementedSandboxServiceServer) Create(context.Context, *SandboxCreateR
 }
 func (UnimplementedSandboxServiceServer) Update(context.Context, *SandboxUpdateRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method Update not implemented")
+}
+func (UnimplementedSandboxServiceServer) ResizeMemory(context.Context, *SandboxResizeMemoryRequest) (*SandboxResizeMemoryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResizeMemory not implemented")
 }
 func (UnimplementedSandboxServiceServer) List(context.Context, *emptypb.Empty) (*SandboxListResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method List not implemented")
@@ -199,6 +215,24 @@ func _SandboxService_Update_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(SandboxServiceServer).Update(ctx, req.(*SandboxUpdateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SandboxService_ResizeMemory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SandboxResizeMemoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SandboxServiceServer).ResizeMemory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SandboxService_ResizeMemory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SandboxServiceServer).ResizeMemory(ctx, req.(*SandboxResizeMemoryRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -289,6 +323,10 @@ var SandboxService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Update",
 			Handler:    _SandboxService_Update_Handler,
+		},
+		{
+			MethodName: "ResizeMemory",
+			Handler:    _SandboxService_ResizeMemory_Handler,
 		},
 		{
 			MethodName: "List",
