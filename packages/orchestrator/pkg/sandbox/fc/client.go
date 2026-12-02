@@ -619,7 +619,7 @@ func (c *apiClient) getMemoryHotplug(ctx context.Context) (*models.MemoryHotplug
 // Firecracker took the target; the guest plugs after it, while its vCPUs run.
 func (c *apiClient) requestMemoryHotplug(ctx context.Context, requestedMib int64) error {
 	_, err := c.client.Operations.PatchMemoryHotplugContext(ctx, &operations.PatchMemoryHotplugParams{
-		Body: &models.MemoryHotplugSizeUpdate{RequestedSizeMib: requestedMib},
+		Body: &models.MemoryHotplugSizeUpdate{RequestedSizeMib: &requestedMib},
 	})
 	if err != nil {
 		return fmt.Errorf("error requesting memory hotplug: %w", err)

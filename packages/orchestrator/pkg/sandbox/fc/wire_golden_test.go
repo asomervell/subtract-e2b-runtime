@@ -46,6 +46,13 @@ type wireRequest struct {
 	body string
 }
 
+func TestMemoryHotplugZeroTargetSendsSize(t *testing.T) {
+	t.Parallel()
+	client, recorder := newWireRecorder(t)
+	require.NoError(t, client.requestMemoryHotplug(t.Context(), 0))
+	assert.JSONEq(t, `{"requested_size_mib":0}`, recorder.body(t, "PATCH /hotplug/memory"))
+}
+
 // stubAnswer is a canned response for one method and path.
 type stubAnswer struct {
 	status int
