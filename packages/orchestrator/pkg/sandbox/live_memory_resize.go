@@ -24,8 +24,8 @@ const (
 )
 
 // LiveMemoryReserve admits a positive MiB delta against the worker's pool.
-// Its callback releases up to that delta in parts after the VM has unplugged
-// pages or its Firecracker process has exited.
+// Its callback releases up to that delta in parts as the VMM confirms unplugs
+// or after its process exits. Admission also counts the physical pool usage.
 type LiveMemoryReserve func(deltaMB int64) (release func(mb int64), err error)
 
 // LiveMemoryResizeStatus counts the boot RAM in all fields. RequestedMB and
@@ -188,11 +188,12 @@ func (s *Sandbox) requestLiveMemory(ctx context.Context, target int64, reserve L
 		s.watchLiveMemoryExit()
 	}
 
-	// A transport failure cannot tell whether the VMM accepted the PATCH.
-	// Only a definitive rejection without an earlier ambiguous request lets
-	// us undo this admission. Until then only the same target can be retried.
+	// Firecracker writes the new request before signaling the guest, so even
+	// an API error may leave it applied. An inactive device is rejected
+	// before that write. Other failures keep the grant until a same-target
+	// retry or a status read confirms the write.
 	if err := s.memoryHotplug().RequestMemoryHotplug(ctx, target); err != nil {
-		if fc.MemoryHotplugErrorPermanent(err) || fc.MemoryHotplugDeviceNotActive(err) {
+		if fc.MemoryHotplugDeviceNotActive(err) {
 			state.reduceCharge(charge)
 		} else {
 			state.uncertainTarget = &target
@@ -210,19 +211,14 @@ func (s *Sandbox) requestLiveMemory(ctx context.Context, target int64, reserve L
 func (s *Sandbox) waitForLiveMemory(ctx context.Context, status fc.MemoryHotplugStatus, target int64) (fc.MemoryHotplugStatus, error) {
 	ticker := time.NewTicker(liveMemoryResizePoll)
 	defer ticker.Stop()
-	for {
-		if status.RequestedMB == target && status.PluggedMB == target {
-			s.liveMemoryResize.reconcile(status)
-
-			return status, nil
-		}
-		var err error
-		status, err = s.liveMemoryHotplugStatus(ctx)
+	for status.RequestedMB != target || status.PluggedMB != target {
+		next, err := s.liveMemoryHotplugStatus(ctx)
 		if err != nil {
 			return status, fmt.Errorf("%w: %w", ErrLiveMemoryResizePending, err)
 		}
+		status = next
 		if status.RequestedMB == target && status.PluggedMB == target {
-			continue
+			break
 		}
 		select {
 		case <-ctx.Done():
@@ -230,6 +226,9 @@ func (s *Sandbox) waitForLiveMemory(ctx context.Context, status fc.MemoryHotplug
 		case <-ticker.C:
 		}
 	}
+	s.liveMemoryResize.reconcile(status)
+
+	return status, nil
 }
 
 func (s *Sandbox) liveMemoryStatus(status fc.MemoryHotplugStatus) LiveMemoryResizeStatus {
@@ -263,8 +262,8 @@ func (s *liveMemoryResizeState) reconcile(status fc.MemoryHotplugStatus) {
 		s.uncertainTarget = nil
 	}
 	if status.RequestedMB == status.PluggedMB {
-		// Firecracker discards the anonymous backing as it unplugs. The worker
-		// can reuse this admission only once the VMM reports completion.
+		// Drop the logical grant only after the device confirms completion.
+		// Admission checks physical hugepage availability independently.
 		s.reduceCharge(status.PluggedMB)
 	}
 }

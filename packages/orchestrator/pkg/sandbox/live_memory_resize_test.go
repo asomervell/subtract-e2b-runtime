@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/e2b-dev/infra/packages/orchestrator/pkg/sandbox/fc"
+	"github.com/e2b-dev/infra/packages/shared/pkg/utils"
 )
 
 type liveResizeDevice struct {
@@ -93,7 +94,7 @@ func TestLiveMemoryResizeAmbiguousPatchRetainsCharge(t *testing.T) {
 	require.Equal(t, int64(2048), outstanding)
 	require.False(t, sbx.BeginCheckpoint())
 
-	device.requestErr = fcFault(http.StatusBadRequest, "invalid size")
+	device.requestErr = fcFault(http.StatusBadRequest, "Virtio memory error: Device is not active")
 	_, err = sbx.ResizeMemory(t.Context(), 4096, reserve)
 	require.Error(t, err)
 	require.Equal(t, int64(2048), outstanding, "a failed retry cannot clear an earlier ambiguous patch")
@@ -143,7 +144,7 @@ func TestLiveMemoryResizeShrinkPendingRetainsChargeUntilStatusConfirms(t *testin
 
 func TestLiveMemoryResizeRejectionReturnsNewCharge(t *testing.T) {
 	sbx, device := liveResizeSandbox()
-	device.requestErr = fcFault(http.StatusBadRequest, "invalid size")
+	device.requestErr = fcFault(http.StatusBadRequest, "Virtio memory error: Device is not active")
 	var outstanding int64
 	reserve := func(mb int64) (func(int64), error) {
 		outstanding += mb
@@ -151,7 +152,27 @@ func TestLiveMemoryResizeRejectionReturnsNewCharge(t *testing.T) {
 		return func(mb int64) { outstanding -= mb }, nil
 	}
 	_, err := sbx.ResizeMemory(t.Context(), 4096, reserve)
-	require.ErrorContains(t, err, "invalid size")
+	require.ErrorContains(t, err, "not active")
 	require.Zero(t, outstanding)
 	require.True(t, sbx.LiveMemoryResizeSnapshotReady())
+}
+
+func TestLiveMemoryResizeReleasesOnVMMExit(t *testing.T) {
+	sbx, _ := liveResizeSandbox()
+	sbx.process = &fc.Process{Exit: utils.NewErrorOnce()}
+	released := make(chan int64, 1)
+	_, err := sbx.ResizeMemory(t.Context(), 4096, func(int64) (func(int64), error) {
+		return func(mb int64) { released <- mb }, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(4096), sbx.MemoryMB())
+	sbx.process.Exit.SetError(nil)
+
+	select {
+	case mb := <-released:
+		require.Equal(t, int64(2048), mb)
+	case <-time.After(time.Second):
+		t.Fatal("VMM exit did not release burst capacity")
+	}
+	require.Eventually(t, sbx.LiveMemoryResizeSnapshotReady, time.Second, time.Millisecond)
 }
